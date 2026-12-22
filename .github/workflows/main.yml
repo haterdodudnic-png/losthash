@@ -1,4 +1,4 @@
-name: Build LosTHash
+name: Build LosTHash Windows
 
 on:
   push:
@@ -7,51 +7,6 @@ on:
     branches: [ main, master ]
 
 jobs:
-  build-linux:
-    runs-on: ubuntu-latest
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-
-    - name: Extract source zip & patch headers
-      run: |
-        unzip -q "${{ github.workspace }}/losthash.zip" -d "${{ github.workspace }}/src_extracted"
-        CMAKE_DIR=$(dirname $(find "${{ github.workspace }}/src_extracted" -name "CMakeLists.txt" | head -n 1))
-        echo "CMAKE_SRC_DIR=$CMAKE_DIR" >> $GITHUB_ENV
-        
-        # Corrige falta de #include <string> no miner_engine.h
-        MINER_H=$(find "$CMAKE_DIR" -name "miner_engine.h" | head -n 1)
-        if [ -f "$MINER_H" ]; then
-          sed -i '1i #include <string>' "$MINER_H"
-        fi
-
-    - name: Install dependencies & RandomX
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y libyaml-cpp-dev libcurl4-openssl-dev nlohmann-json3-dev cmake g++ make git
-        
-        # Compila e instala RandomX no sistema
-        git clone --depth 1 https://github.com /tmp/RandomX
-        cmake -B /tmp/RandomX/build -S /tmp/RandomX -DCMAKE_BUILD_TYPE=Release
-        cmake --build /tmp/RandomX/build -j$(nproc)
-        sudo cmake --install /tmp/RandomX/build
-
-    - name: Create Build Environment
-      run: cmake -E make_directory ${{ runner.temp }}/build
-
-    - name: Configure CMake
-      run: cmake -B ${{ runner.temp }}/build -S "${{ env.CMAKE_SRC_DIR }}" -DCMAKE_BUILD_TYPE=Release
-
-    - name: Build
-      run: cmake --build ${{ runner.temp }}/build --config Release -j$(nproc)
-
-    - name: Upload Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: los-thash-linux
-        path: ${{ runner.temp }}/build/los_thash_bin
-
   build-windows:
     runs-on: windows-latest
     
@@ -66,7 +21,6 @@ jobs:
         $srcDir = $cmakeFile.DirectoryName
         echo "CMAKE_SRC_DIR=$srcDir" >> $env:GITHUB_ENV
 
-        # Corrige falta de #include <string> no miner_engine.h
         $minerH = Get-ChildItem -Path $srcDir -Filter "miner_engine.h" -Recurse | Select-Object -First 1
         if ($minerH) {
           $content = Get-Content $minerH.FullName -Raw
@@ -76,71 +30,40 @@ jobs:
     - name: Setup MSBuild
       uses: microsoft/setup-msbuild@v1
 
-    - name: Install vcpkg & RandomX dependencies
-      id: vcpkg-setup
+    - name: Install vcpkg dependencies
       run: |
         git clone https://github.com/microsoft/vcpkg.git
         cd vcpkg
-        .\bootstrap-vcpkg.bat
-        
-        # Instala todas as dependências incluindo RandomX
-        .\vcpkg install yaml-cpp:x64-windows cpr:x64-windows nlohmann-json:x64-windows randomx:x64-windows --triplet=x64-windows
-        
-        # Define o caminho absoluto da toolchain
+        .\bootstrap-vcpkg.bat -disableMetrics
+        .\vcpkg install yaml-cpp:x64-windows cpr:x64-windows nlohmann-json:x64-windows --triplet=x64-windows
         echo "VCPKG_TOOLCHAIN=${{ github.workspace }}\vcpkg\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
 
+    - name: Build & Install RandomX (Windows)
+      run: |
+        git clone --depth 1 https://github.com/tevador/RandomX.git "${{ runner.temp }}\RandomX"
+        cmake -B "${{ runner.temp }}\RandomX\build" -S "${{ runner.temp }}\RandomX" -A x64
+        cmake --build "${{ runner.temp }}\RandomX\build" --config Release
+        cmake --install "${{ runner.temp }}\RandomX\build" --config Release --prefix "${{ runner.temp }}\randomx_install"
+        echo "RANDOMX_PREFIX=${{ runner.temp }}\randomx_install" >> $env:GITHUB_ENV
+
     - name: Configure CMake
-      run: cmake -B ${{ runner.temp }}/build -S "${{ env.CMAKE_SRC_DIR }}" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="${{ env.VCPKG_TOOLCHAIN }}"
+      run: |
+        $rxInclude = "${{ env.RANDOMX_PREFIX }}\include" -replace '\\', '/'
+        $rxLib = "${{ env.RANDOMX_PREFIX }}\lib\randomx.lib" -replace '\\', '/'
+        cmake -B "${{ runner.temp }}\build" `
+          -S "${{ env.CMAKE_SRC_DIR }}" `
+          -A x64 `
+          -DCMAKE_BUILD_TYPE=Release `
+          -DCMAKE_TOOLCHAIN_FILE="${{ env.VCPKG_TOOLCHAIN }}" `
+          -DCMAKE_PREFIX_PATH="${{ env.RANDOMX_PREFIX }}" `
+          -DCMAKE_CXX_FLAGS="/EHsc /I`"$rxInclude`"" `
+          -DCMAKE_EXE_LINKER_FLAGS="`"$rxLib`""
 
     - name: Build
-      run: cmake --build ${{ runner.temp }}/build --config Release
+      run: cmake --build "${{ runner.temp }}\build" --config Release
 
-    - name: Upload Artifact
+    - name: Upload EXE Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: los-thash-windows
+        name: los-thash-windows-exe
         path: ${{ runner.temp }}/build/Release/Setup.exe
-
-  build-macos:
-    runs-on: macos-latest
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-
-    - name: Extract source zip & patch headers
-      run: |
-        unzip -q "${{ github.workspace }}/losthash.zip" -d "${{ github.workspace }}/src_extracted"
-        CMAKE_DIR=$(dirname $(find "${{ github.workspace }}/src_extracted" -name "CMakeLists.txt" | head -n 1))
-        echo "CMAKE_SRC_DIR=$CMAKE_DIR" >> $GITHUB_ENV
-
-        # Corrige falta de #include <string> no miner_engine.h
-        MINER_H=$(find "$CMAKE_DIR" -name "miner_engine.h" | head -n 1)
-        if [ -f "$MINER_H" ]; then
-          sed -i '' $'1i\\\n#include <string>\n' "$MINER_H"
-        fi
-
-    - name: Install dependencies & RandomX
-      run: |
-        brew install cmake yaml-cpp curl nlohmann-json
-        
-        # Compila e instala RandomX no sistema
-        git clone --depth 1 https://github.com /tmp/RandomX
-        cmake -B /tmp/RandomX/build -S /tmp/RandomX -DCMAKE_BUILD_TYPE=Release
-        cmake --build /tmp/RandomX/build -j$(sysctl -n hw.ncpu)
-        sudo cmake --install /tmp/RandomX/build
-
-    - name: Create Build Environment
-      run: cmake -E make_directory ${{ runner.temp }}/build
-
-    - name: Configure CMake
-      run: cmake -B ${{ runner.temp }}/build -S "${{ env.CMAKE_SRC_DIR }}" -DCMAKE_BUILD_TYPE=Release
-
-    - name: Build
-      run: cmake --build ${{ runner.temp }}/build --config Release -j$(sysctl -n hw.ncpu)
-
-    - name: Upload Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: los-thash-macos
-        path: ${{ runner.temp }}/build/los_thash_bin
