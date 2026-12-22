@@ -1,3 +1,39 @@
+name: Build LosTHash
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libyaml-cpp-dev libcurl4-openssl-dev nlohmann-json3-dev cmake g++ make
+
+    - name: Create Build Environment
+      run: cmake -E make_directory ${{ runner.temp }}/build
+
+    - name: Configure CMake
+      run: cmake -B ${{ runner.temp }}/build -S ${{ github.workspace }} -DCMAKE_BUILD_TYPE=Release
+
+    - name: Build
+      run: cmake --build ${{ runner.temp }}/build --config Release -j$(nproc)
+
+    - name: Upload Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: los-thash-linux
+        path: ${{ runner.temp }}/build/los_thash_bin
+
   build-windows:
     runs-on: windows-latest
     
@@ -16,7 +52,7 @@
         cd vcpkg
         .\bootstrap-vcpkg.bat
         
-        # Instala as dependências necessárias
+        # Instala as dependências necessárias (x64)
         .\vcpkg install yaml-cpp:x64-windows cpr:x64-windows nlohmann-json:x64-windows --triplet=x64-windows
         
         # Define o caminho absoluto para ser usado no CMake
@@ -35,3 +71,29 @@
       with:
         name: los-thash-windows
         path: ${{ runner.temp }}/build/Release/los_thash_bin.exe
+
+  build-macos:
+    runs-on: macos-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install dependencies
+      run: |
+        brew install cmake yaml-cpp curl nlohmann-json
+
+    - name: Create Build Environment
+      run: cmake -E make_directory ${{ runner.temp }}/build
+
+    - name: Configure CMake
+      run: cmake -B ${{ runner.temp }}/build -S ${{ github.workspace }} -DCMAKE_BUILD_TYPE=Release
+
+    - name: Build
+      run: cmake --build ${{ runner.temp }}/build --config Release -j$(sysctl -n hw.ncpu)
+
+    - name: Upload Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: los-thash-macos
+        path: ${{ runner.temp }}/build/los_thash_bin
