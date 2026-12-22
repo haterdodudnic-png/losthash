@@ -47,20 +47,17 @@ jobs:
     - name: Install vcpkg dependencies
       id: vcpkg-setup
       run: |
-        # Clona o vcpkg
         git clone https://github.com/microsoft/vcpkg.git
         cd vcpkg
         .\bootstrap-vcpkg.bat
         
-        # Instala as dependências necessárias (x64)
+        # Instala as dependências
         .\vcpkg install yaml-cpp:x64-windows cpr:x64-windows nlohmann-json:x64-windows --triplet=x64-windows
         
-        # Define o caminho absoluto para ser usado no CMake
-        echo "VCPKG_PATH=${{ github.workspace }}\vcpkg" >> $env:GITHUB_ENV
+        # Define o caminho absoluto da toolchain
         echo "VCPKG_TOOLCHAIN=${{ github.workspace }}\vcpkg\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
 
     - name: Configure CMake
-      # Usa o caminho absoluto definido no passo anterior
       run: cmake -B ${{ runner.temp }}/build -S ${{ github.workspace }} -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="${{ env.VCPKG_TOOLCHAIN }}"
 
     - name: Build
@@ -70,7 +67,7 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: los-thash-windows
-        path: ${{ runner.temp }}/build/Release/los_thash_bin.exe
+        path: ${{ runner.temp }}/build/Release/Setup.exe
 
   build-macos:
     runs-on: macos-latest
