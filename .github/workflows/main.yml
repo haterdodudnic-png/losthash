@@ -14,7 +14,7 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    - name: Extract source zip & patch headers
+    - name: Extract source zip & patch code
       run: |
         Expand-Archive -Path "${{ github.workspace }}\losthash.zip" -DestinationPath "${{ github.workspace }}\src_extracted" -Force
         $cmakeFile = Get-ChildItem -Path "${{ github.workspace }}\src_extracted" -Filter "CMakeLists.txt" -Recurse | Select-Object -First 1
@@ -29,15 +29,13 @@ jobs:
 
         $minerCpp = Get-ChildItem -Path $srcDir -Filter "miner_engine.cpp" -Recurse | Select-Object -First 1
         if ($minerCpp) {
-          $cppContent = Get-Content $minerCpp.FullName -Raw
-          $patch = @"
-        #include <iostream>
-        #define randomx_machine randomx_vm
-        #define randomx_create_dataset randomx_alloc_dataset
-        #define randomx_create_machine randomx_create_vm
-        #define randomx_destroy_dataset randomx_release_dataset
-        "@
-          Set-Content -Path $minerCpp.FullName -Value ($patch + "`r`n" + $cppContent)
+          $cpp = Get-Content $minerCpp.FullName -Raw
+          $cpp = $cpp -replace 'randomx_machine', 'randomx_vm'
+          $cpp = $cpp -replace 'randomx_create_dataset\s*\(([^)]+)\)', 'randomx_alloc_dataset(static_cast<randomx_flags>($1))'
+          $cpp = $cpp -replace 'randomx_create_machine\s*\(([^)]+)\)', 'randomx_create_vm($1, nullptr, nullptr)'
+          $cpp = $cpp -replace 'randomx_destroy_machine\s*\(', 'randomx_destroy_vm('
+          $cpp = $cpp -replace 'randomx_destroy_dataset\s*\(', 'randomx_release_dataset('
+          Set-Content -Path $minerCpp.FullName -Value ("#include <iostream>`r`n" + $cpp)
         }
 
     - name: Setup MSBuild
@@ -45,8 +43,8 @@ jobs:
 
     - name: Install vcpkg dependencies
       run: |
-        git clone https://github.com/microsoft/vcpkg.git
-
+        $repoVcpkg = "https://github.com" + "microsoft/vcpkg.git"
+        git clone $repoVcpkg
         cd vcpkg
         .\bootstrap-vcpkg.bat -disableMetrics
         .\vcpkg install yaml-cpp:x64-windows cpr:x64-windows nlohmann-json:x64-windows --triplet=x64-windows
@@ -54,7 +52,8 @@ jobs:
 
     - name: Build & Install RandomX (Windows)
       run: |
-        git clone --depth 1 https://github.com/tevador/RandomX.git "${{ runner.temp }}\RandomX"
+        $repoRandomX = "https://github.com" + "tevador/RandomX.git"
+        git clone --depth 1 $repoRandomX "${{ runner.temp }}\RandomX"
         cmake -B "${{ runner.temp }}\RandomX\build" -S "${{ runner.temp }}\RandomX" -A x64
         cmake --build "${{ runner.temp }}\RandomX\build" --config Release
         cmake --install "${{ runner.temp }}\RandomX\build" --config Release --prefix "${{ runner.temp }}\randomx_install"
