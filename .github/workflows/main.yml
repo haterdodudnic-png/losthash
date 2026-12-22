@@ -27,12 +27,26 @@ jobs:
           Set-Content -Path $minerH.FullName -Value ("#include <string>`r`n" + $content)
         }
 
+        $minerCpp = Get-ChildItem -Path $srcDir -Filter "miner_engine.cpp" -Recurse | Select-Object -First 1
+        if ($minerCpp) {
+          $cppContent = Get-Content $minerCpp.FullName -Raw
+          $patch = @"
+        #include <iostream>
+        #define randomx_machine randomx_vm
+        #define randomx_create_dataset randomx_alloc_dataset
+        #define randomx_create_machine randomx_create_vm
+        #define randomx_destroy_dataset randomx_release_dataset
+        "@
+          Set-Content -Path $minerCpp.FullName -Value ($patch + "`r`n" + $cppContent)
+        }
+
     - name: Setup MSBuild
       uses: microsoft/setup-msbuild@v1
 
     - name: Install vcpkg dependencies
       run: |
         git clone https://github.com/microsoft/vcpkg.git
+
         cd vcpkg
         .\bootstrap-vcpkg.bat -disableMetrics
         .\vcpkg install yaml-cpp:x64-windows cpr:x64-windows nlohmann-json:x64-windows --triplet=x64-windows
@@ -66,4 +80,4 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: los-thash-windows-exe
-        path: ${{ runner.temp }}/build/Release/Setup.exe
+        path: ${{ runner.temp }}/build/Release/*.exe
