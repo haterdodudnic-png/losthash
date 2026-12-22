@@ -1,39 +1,3 @@
-name: Build LosTHash
-
-on:
-  push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
-
-jobs:
-  build-linux:
-    runs-on: ubuntu-latest
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-
-    - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y libyaml-cpp-dev libcurl4-openssl-dev nlohmann-json3-dev cmake g++ make
-
-    - name: Create Build Environment
-      run: cmake -E make_directory ${{ runner.temp }}/build
-
-    - name: Configure CMake
-      run: cmake -B ${{ runner.temp }}/build -S ${{ github.workspace }} -DCMAKE_BUILD_TYPE=Release
-
-    - name: Build
-      run: cmake --build ${{ runner.temp }}/build --config Release -j$(nproc)
-
-    - name: Upload Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: los-thash-linux
-        path: ${{ runner.temp }}/build/los_thash_bin
-
   build-windows:
     runs-on: windows-latest
     
@@ -45,14 +9,23 @@ jobs:
       uses: microsoft/setup-msbuild@v1
 
     - name: Install vcpkg dependencies
+      id: vcpkg-setup
       run: |
+        # Clona o vcpkg
         git clone https://github.com/microsoft/vcpkg.git
-        .\vcpkg\bootstrap-vcpkg.bat
-        .\vcpkg\vcpkg install yaml-cpp:x64-windows cpr:x64-windows nlohmann-json:x64-windows
-        echo "VCPKG_ROOT=${{ github.workspace }}\vcpkg" >> $GITHUB_ENV
+        cd vcpkg
+        .\bootstrap-vcpkg.bat
+        
+        # Instala as dependências necessárias
+        .\vcpkg install yaml-cpp:x64-windows cpr:x64-windows nlohmann-json:x64-windows --triplet=x64-windows
+        
+        # Define o caminho absoluto para ser usado no CMake
+        echo "VCPKG_PATH=${{ github.workspace }}\vcpkg" >> $env:GITHUB_ENV
+        echo "VCPKG_TOOLCHAIN=${{ github.workspace }}\vcpkg\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
 
     - name: Configure CMake
-      run: cmake -B ${{ runner.temp }}/build -S ${{ github.workspace }} -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=${{ env.VCPKG_ROOT }}/scripts/buildsystems/vcpkg.cmake
+      # Usa o caminho absoluto definido no passo anterior
+      run: cmake -B ${{ runner.temp }}/build -S ${{ github.workspace }} -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="${{ env.VCPKG_TOOLCHAIN }}"
 
     - name: Build
       run: cmake --build ${{ runner.temp }}/build --config Release
@@ -62,29 +35,3 @@ jobs:
       with:
         name: los-thash-windows
         path: ${{ runner.temp }}/build/Release/Setup.exe
-
-  build-macos:
-    runs-on: macos-latest
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-
-    - name: Install dependencies
-      run: |
-        brew install cmake yaml-cpp curl nlohmann-json
-
-    - name: Create Build Environment
-      run: cmake -E make_directory ${{ runner.temp }}/build
-
-    - name: Configure CMake
-      run: cmake -B ${{ runner.temp }}/build -S ${{ github.workspace }} -DCMAKE_BUILD_TYPE=Release
-
-    - name: Build
-      run: cmake --build ${{ runner.temp }}/build --config Release -j$(sysctl -n hw.ncpu)
-
-    - name: Upload Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: los-thash-macos
-        path: ${{ runner.temp }}/build/los_thash_bin
