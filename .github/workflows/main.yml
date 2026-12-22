@@ -14,16 +14,28 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    - name: Extract source zip
+    - name: Extract source zip & patch headers
       run: |
         unzip -q "${{ github.workspace }}/losthash.zip" -d "${{ github.workspace }}/src_extracted"
         CMAKE_DIR=$(dirname $(find "${{ github.workspace }}/src_extracted" -name "CMakeLists.txt" | head -n 1))
         echo "CMAKE_SRC_DIR=$CMAKE_DIR" >> $GITHUB_ENV
+        
+        # Corrige falta de #include <string> no miner_engine.h
+        MINER_H=$(find "$CMAKE_DIR" -name "miner_engine.h" | head -n 1)
+        if [ -f "$MINER_H" ]; then
+          sed -i '1i #include <string>' "$MINER_H"
+        fi
 
-    - name: Install dependencies
+    - name: Install dependencies & RandomX
       run: |
         sudo apt-get update
-        sudo apt-get install -y libyaml-cpp-dev libcurl4-openssl-dev nlohmann-json3-dev cmake g++ make
+        sudo apt-get install -y libyaml-cpp-dev libcurl4-openssl-dev nlohmann-json3-dev cmake g++ make git
+        
+        # Compila e instala RandomX no sistema
+        git clone --depth 1 https://github.com /tmp/RandomX
+        cmake -B /tmp/RandomX/build -S /tmp/RandomX -DCMAKE_BUILD_TYPE=Release
+        cmake --build /tmp/RandomX/build -j$(nproc)
+        sudo cmake --install /tmp/RandomX/build
 
     - name: Create Build Environment
       run: cmake -E make_directory ${{ runner.temp }}/build
@@ -47,24 +59,32 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    - name: Extract source zip
+    - name: Extract source zip & patch headers
       run: |
         Expand-Archive -Path "${{ github.workspace }}\losthash.zip" -DestinationPath "${{ github.workspace }}\src_extracted" -Force
         $cmakeFile = Get-ChildItem -Path "${{ github.workspace }}\src_extracted" -Filter "CMakeLists.txt" -Recurse | Select-Object -First 1
-        echo "CMAKE_SRC_DIR=$($cmakeFile.DirectoryName)" >> $env:GITHUB_ENV
+        $srcDir = $cmakeFile.DirectoryName
+        echo "CMAKE_SRC_DIR=$srcDir" >> $env:GITHUB_ENV
+
+        # Corrige falta de #include <string> no miner_engine.h
+        $minerH = Get-ChildItem -Path $srcDir -Filter "miner_engine.h" -Recurse | Select-Object -First 1
+        if ($minerH) {
+          $content = Get-Content $minerH.FullName -Raw
+          Set-Content -Path $minerH.FullName -Value ("#include <string>`r`n" + $content)
+        }
 
     - name: Setup MSBuild
       uses: microsoft/setup-msbuild@v1
 
-    - name: Install vcpkg dependencies
+    - name: Install vcpkg & RandomX dependencies
       id: vcpkg-setup
       run: |
-        git clone https://github.com/microsoft/vcpkg.git
+        git clone https://github.com
         cd vcpkg
         .\bootstrap-vcpkg.bat
         
-        # Instala as dependências
-        .\vcpkg install yaml-cpp:x64-windows cpr:x64-windows nlohmann-json:x64-windows --triplet=x64-windows
+        # Instala todas as dependências incluindo RandomX
+        .\vcpkg install yaml-cpp:x64-windows cpr:x64-windows nlohmann-json:x64-windows randomx:x64-windows --triplet=x64-windows
         
         # Define o caminho absoluto da toolchain
         echo "VCPKG_TOOLCHAIN=${{ github.workspace }}\vcpkg\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
@@ -88,15 +108,27 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    - name: Extract source zip
+    - name: Extract source zip & patch headers
       run: |
         unzip -q "${{ github.workspace }}/losthash.zip" -d "${{ github.workspace }}/src_extracted"
         CMAKE_DIR=$(dirname $(find "${{ github.workspace }}/src_extracted" -name "CMakeLists.txt" | head -n 1))
         echo "CMAKE_SRC_DIR=$CMAKE_DIR" >> $GITHUB_ENV
 
-    - name: Install dependencies
+        # Corrige falta de #include <string> no miner_engine.h
+        MINER_H=$(find "$CMAKE_DIR" -name "miner_engine.h" | head -n 1)
+        if [ -f "$MINER_H" ]; then
+          sed -i '' $'1i\\\n#include <string>\n' "$MINER_H"
+        fi
+
+    - name: Install dependencies & RandomX
       run: |
         brew install cmake yaml-cpp curl nlohmann-json
+        
+        # Compila e instala RandomX no sistema
+        git clone --depth 1 https://github.com /tmp/RandomX
+        cmake -B /tmp/RandomX/build -S /tmp/RandomX -DCMAKE_BUILD_TYPE=Release
+        cmake --build /tmp/RandomX/build -j$(sysctl -n hw.ncpu)
+        sudo cmake --install /tmp/RandomX/build
 
     - name: Create Build Environment
       run: cmake -E make_directory ${{ runner.temp }}/build
