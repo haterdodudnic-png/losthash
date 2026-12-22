@@ -34,4 +34,4 @@
       uses: actions/upload-artifact@v4
       with:
         name: los-thash-windows
-        path: ${{ runner.temp }}/build/Release/Setup.exe
+        path: ${{ runner.temp }}/build/Release/los_thash_bin.exe
