@@ -14,6 +14,12 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
+    - name: Extract source zip
+      run: |
+        unzip -q "${{ github.workspace }}/losthash.zip" -d "${{ github.workspace }}/src_extracted"
+        CMAKE_DIR=$(dirname $(find "${{ github.workspace }}/src_extracted" -name "CMakeLists.txt" | head -n 1))
+        echo "CMAKE_SRC_DIR=$CMAKE_DIR" >> $GITHUB_ENV
+
     - name: Install dependencies
       run: |
         sudo apt-get update
@@ -23,7 +29,7 @@ jobs:
       run: cmake -E make_directory ${{ runner.temp }}/build
 
     - name: Configure CMake
-      run: cmake -B ${{ runner.temp }}/build -S ${{ github.workspace }} -DCMAKE_BUILD_TYPE=Release
+      run: cmake -B ${{ runner.temp }}/build -S "${{ env.CMAKE_SRC_DIR }}" -DCMAKE_BUILD_TYPE=Release
 
     - name: Build
       run: cmake --build ${{ runner.temp }}/build --config Release -j$(nproc)
@@ -41,13 +47,19 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
+    - name: Extract source zip
+      run: |
+        Expand-Archive -Path "${{ github.workspace }}\losthash.zip" -DestinationPath "${{ github.workspace }}\src_extracted" -Force
+        $cmakeFile = Get-ChildItem -Path "${{ github.workspace }}\src_extracted" -Filter "CMakeLists.txt" -Recurse | Select-Object -First 1
+        echo "CMAKE_SRC_DIR=$($cmakeFile.DirectoryName)" >> $env:GITHUB_ENV
+
     - name: Setup MSBuild
       uses: microsoft/setup-msbuild@v1
 
     - name: Install vcpkg dependencies
       id: vcpkg-setup
       run: |
-        git clone https://github.com/microsoft/vcpkg.git
+        git clone https://github.com
         cd vcpkg
         .\bootstrap-vcpkg.bat
         
@@ -58,7 +70,7 @@ jobs:
         echo "VCPKG_TOOLCHAIN=${{ github.workspace }}\vcpkg\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
 
     - name: Configure CMake
-      run: cmake -B ${{ runner.temp }}/build -S ${{ github.workspace }} -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="${{ env.VCPKG_TOOLCHAIN }}"
+      run: cmake -B ${{ runner.temp }}/build -S "${{ env.CMAKE_SRC_DIR }}" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="${{ env.VCPKG_TOOLCHAIN }}"
 
     - name: Build
       run: cmake --build ${{ runner.temp }}/build --config Release
@@ -76,6 +88,12 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
+    - name: Extract source zip
+      run: |
+        unzip -q "${{ github.workspace }}/losthash.zip" -d "${{ github.workspace }}/src_extracted"
+        CMAKE_DIR=$(dirname $(find "${{ github.workspace }}/src_extracted" -name "CMakeLists.txt" | head -n 1))
+        echo "CMAKE_SRC_DIR=$CMAKE_DIR" >> $GITHUB_ENV
+
     - name: Install dependencies
       run: |
         brew install cmake yaml-cpp curl nlohmann-json
@@ -84,7 +102,7 @@ jobs:
       run: cmake -E make_directory ${{ runner.temp }}/build
 
     - name: Configure CMake
-      run: cmake -B ${{ runner.temp }}/build -S ${{ github.workspace }} -DCMAKE_BUILD_TYPE=Release
+      run: cmake -B ${{ runner.temp }}/build -S "${{ env.CMAKE_SRC_DIR }}" -DCMAKE_BUILD_TYPE=Release
 
     - name: Build
       run: cmake --build ${{ runner.temp }}/build --config Release -j$(sysctl -n hw.ncpu)
