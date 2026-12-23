@@ -41,45 +41,46 @@ jobs:
     - name: Setup MSBuild
       uses: microsoft/setup-msbuild@v1
 
-    - name: Install vcpkg dependencies
+    - name: Install vcpkg static dependencies
       run: |
-        $repoVcpkg = "https://github.com/" + "microsoft/vcpkg.git"
+        $repoVcpkg = "https://github.com" + "microsoft/vcpkg.git"
         git clone $repoVcpkg
         cd vcpkg
         .\bootstrap-vcpkg.bat -disableMetrics
-        .\vcpkg install yaml-cpp:x64-windows cpr:x64-windows nlohmann-json:x64-windows --triplet=x64-windows
+        .\vcpkg install yaml-cpp:x64-windows-static cpr:x64-windows-static nlohmann-json:x64-windows-static --triplet=x64-windows-static
         echo "VCPKG_TOOLCHAIN=${{ github.workspace }}\vcpkg\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
 
-    - name: Build & Install RandomX (Windows)
+    - name: Build & Install RandomX (Windows Static)
       run: |
-        $repoRandomX = "https://github.com/" + "tevador/RandomX.git"
+        $repoRandomX = "https://github.com" + "tevador/RandomX.git"
         git clone --depth 1 $repoRandomX "${{ runner.temp }}\RandomX"
-        cmake -B "${{ runner.temp }}\RandomX\build" -S "${{ runner.temp }}\RandomX" -A x64
+        cmake -B "${{ runner.temp }}\RandomX\build" -S "${{ runner.temp }}\RandomX" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded"
         cmake --build "${{ runner.temp }}\RandomX\build" --config Release
         cmake --install "${{ runner.temp }}\RandomX\build" --config Release --prefix "${{ runner.temp }}\randomx_install"
         echo "RANDOMX_PREFIX=${{ runner.temp }}\randomx_install" >> $env:GITHUB_ENV
 
-    - name: Configure CMake
+    - name: Configure CMake (Static EXE)
       run: |
         $rxInclude = "${{ env.RANDOMX_PREFIX }}\include" -replace '\\', '/'
         $rxLib = "${{ env.RANDOMX_PREFIX }}\lib\randomx.lib" -replace '\\', '/'
-        $vcpkgInclude = "${{ github.workspace }}\vcpkg\installed\x64-windows\include" -replace '\\', '/'
-        $vcpkgLibDir = "${{ github.workspace }}\vcpkg\installed\x64-windows\lib" -replace '\\', '/'
+        $vcpkgInclude = "${{ github.workspace }}\vcpkg\installed\x64-windows-static\include" -replace '\\', '/'
+        $vcpkgLibDir = "${{ github.workspace }}\vcpkg\installed\x64-windows-static\lib" -replace '\\', '/'
         cmake -B "${{ runner.temp }}\build" `
           -S "${{ env.CMAKE_SRC_DIR }}" `
           -A x64 `
           -DCMAKE_BUILD_TYPE=Release `
           -DCMAKE_TOOLCHAIN_FILE="${{ env.VCPKG_TOOLCHAIN }}" `
-          -DCMAKE_PREFIX_PATH="${{ env.RANDOMX_PREFIX }};${{ github.workspace }}\vcpkg\installed\x64-windows" `
-          -DCMAKE_CXX_FLAGS="/EHsc /I`"$rxInclude`" /I`"$vcpkgInclude`"" `
-          -DCMAKE_EXE_LINKER_FLAGS="`"$rxLib`" /LIBPATH:`"$vcpkgLibDir`" yaml-cpp.lib cpr.lib"
-
+          -DVCPKG_TARGET_TRIPLET=x64-windows-static `
+          -DCMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded" `
+          -DCMAKE_PREFIX_PATH="${{ env.RANDOMX_PREFIX }};${{ github.workspace }}\vcpkg\installed\x64-windows-static" `
+          -DCMAKE_CXX_FLAGS="/EHsc /MT /DYAML_CPP_STATIC_DEFINE /I`"$rxInclude`" /I`"$vcpkgInclude`"" `
+          -DCMAKE_EXE_LINKER_FLAGS="`"$rxLib`" /LIBPATH:`"$vcpkgLibDir`" yaml-cpp.lib cpr.lib libcurl.lib zlib.lib ws2_32.lib wldap32.lib crypt32.lib normaliz.lib"
 
     - name: Build
       run: cmake --build "${{ runner.temp }}\build" --config Release
 
-    - name: Upload EXE Artifact
+    - name: Upload Standalone EXE Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: los-thash-windows-exe
+        name: los-thash-windows-standalone-exe
         path: ${{ runner.temp }}/build/Release/*.exe
