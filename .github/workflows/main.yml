@@ -52,7 +52,7 @@ jobs:
 
     - name: Build & Install RandomX (Windows Static)
       run: |
-        $repoRandomX = "https://github.com" + "tevador/RandomX.git"
+        $repoRandomX = "https://github.com/" + "tevador/RandomX.git"
         git clone --depth 1 $repoRandomX "${{ runner.temp }}\RandomX"
         cmake -B "${{ runner.temp }}\RandomX\build" `
           -S "${{ runner.temp }}\RandomX" `
