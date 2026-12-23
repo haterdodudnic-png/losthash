@@ -63,14 +63,17 @@ jobs:
       run: |
         $rxInclude = "${{ env.RANDOMX_PREFIX }}\include" -replace '\\', '/'
         $rxLib = "${{ env.RANDOMX_PREFIX }}\lib\randomx.lib" -replace '\\', '/'
+        $vcpkgInclude = "${{ github.workspace }}\vcpkg\installed\x64-windows\include" -replace '\\', '/'
+        $vcpkgLibDir = "${{ github.workspace }}\vcpkg\installed\x64-windows\lib" -replace '\\', '/'
         cmake -B "${{ runner.temp }}\build" `
           -S "${{ env.CMAKE_SRC_DIR }}" `
           -A x64 `
           -DCMAKE_BUILD_TYPE=Release `
           -DCMAKE_TOOLCHAIN_FILE="${{ env.VCPKG_TOOLCHAIN }}" `
-          -DCMAKE_PREFIX_PATH="${{ env.RANDOMX_PREFIX }}" `
-          -DCMAKE_CXX_FLAGS="/EHsc /I`"$rxInclude`"" `
-          -DCMAKE_EXE_LINKER_FLAGS="`"$rxLib`""
+          -DCMAKE_PREFIX_PATH="${{ env.RANDOMX_PREFIX }};${{ github.workspace }}\vcpkg\installed\x64-windows" `
+          -DCMAKE_CXX_FLAGS="/EHsc /I`"$rxInclude`" /I`"$vcpkgInclude`"" `
+          -DCMAKE_EXE_LINKER_FLAGS="`"$rxLib`" /LIBPATH:`"$vcpkgLibDir`" yaml-cpp.lib cpr.lib"
+
 
     - name: Build
       run: cmake --build "${{ runner.temp }}\build" --config Release
