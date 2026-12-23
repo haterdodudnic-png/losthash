@@ -43,7 +43,7 @@ jobs:
 
     - name: Install vcpkg static dependencies
       run: |
-        $repoVcpkg = "https://github.com" + "microsoft/vcpkg.git"
+        $repoVcpkg = "https://github.com/" + "microsoft/vcpkg.git"
         git clone $repoVcpkg
         cd vcpkg
         .\bootstrap-vcpkg.bat -disableMetrics
@@ -52,7 +52,7 @@ jobs:
 
     - name: Build & Install RandomX (Windows Static)
       run: |
-        $repoRandomX = "https://github.com" + "tevador/RandomX.git"
+        $repoRandomX = "https://github.com/" + "tevador/RandomX.git"
         git clone --depth 1 $repoRandomX "${{ runner.temp }}\RandomX"
         cmake -B "${{ runner.temp }}\RandomX\build" -S "${{ runner.temp }}\RandomX" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded"
         cmake --build "${{ runner.temp }}\RandomX\build" --config Release
